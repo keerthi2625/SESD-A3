@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Class Resource Sharing — Simple</title>
+  <style>
+    :root{--bg:#f7f9fc;--card:#fff;--muted:#6b7280;--accent:#2563eb;--glass:rgba(255,255,255,0.6)}
+    *{box-sizing:border-box}
+    body{font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; margin:0; background:linear-gradient(180deg,#f3f6fb 0%, #ffffff 100%); color:#111}
+    header{padding:18px 20px; display:flex; gap:16px; align-items:center; justify-content:space-between}
+    h1{font-size:18px;margin:0}
+    .subtitle{color:var(--muted); font-size:13px}
+    .controls{display:flex; gap:10px; align-items:center}
+    input[type="search"], select, .tag-filter{padding:10px 12px; border-radius:10px; border:1px solid #e6e9ef; background:var(--card)}
+    main{max-width:1100px;margin:18px auto;padding:0 16px}
+    .layout{display:grid; grid-template-columns: 290px 1fr; gap:18px}
+    /* Sidebar */
+    .sidebar{background:var(--card); padding:14px; border-radius:12px; box-shadow:0 4px 14px rgba(35,43,54,0.06)}
+    .section-title{font-weight:600;margin:6px 0 10px}
+    .category-list button{display:block; width:100%; text-align:left; padding:8px; border-radius:8px; border:0; background:transparent; cursor:pointer}
+    .category-list button.active{background:#eef6ff;color:var(--accent);}
+    .tag-cloud{display:flex;flex-wrap:wrap; gap:8px}
+    .tag{padding:6px 10px;border-radius:999px;background:#f1f5f9; font-size:13px; cursor:pointer}
+    /* Add Resource */
+    form.add-form{display:grid; gap:8px}
+    form.add-form input,form.add-form textarea{width:100%;padding:8px;border-radius:8px;border:1px solid #e6e9ef}
+    button.primary{background:var(--accent); color:#fff; border:0;padding:10px 12px;border-radius:10px; cursor:pointer}
+    /* Resource grid */
+    .tools{display:flex; gap:12px; align-items:center; margin-bottom:12px}
+    .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px}
+    .card{background:var(--card); padding:12px;border-radius:12px; box-shadow:0 6px 18px rgba(16,24,40,0.04); display:flex; flex-direction:column; gap:8px}
+    .card .meta{display:flex; justify-content:space-between; align-items:center}
+    .badges{display:flex; gap:6px; flex-wrap:wrap}
+    .badge{font-size:12px;padding:6px 8px;border-radius:8px;background:#f8fafc;color:var(--muted)}
+    .desc{color:var(--muted); font-size:13px}
+    .actions{display:flex; gap:8px}
+    .link-btn{padding:8px 10px;border-radius:8px;border:1px solid #e6e9ef;background:transparent; cursor:pointer}
+    footer{margin:20px 0 40px;text-align:center;color:var(--muted);font-size:13px}
+    @media (max-width:880px){.layout{grid-template-columns:1fr} .sidebar{order:2}}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Class Resource Sharing</h1>
+      <div class="subtitle">Collect, search & share class notes, slides, links and files</div>
+    </div>
+    <div class="controls">
+      <input id="search" type="search" placeholder="Search resources, tags, or authors" aria-label="Search resources">
+      <select id="sort">
+        <option value="newest">Newest</option>
+        <option value="oldest">Oldest</option>
+        <option value="title">Title (A-Z)</option>
+      </select>
+      <button id="export" class="link-btn">Export JSON</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="layout">
+      <aside class="sidebar">
+        <div>
+          <div class="section-title">Categories</div>
+          <div class="category-list" id="categories">
+            <!-- buttons inserted here -->
+          </div>
+        </div>
+
+        <div style="margin-top:10px">
+          <div class="section-title">Tags</div>
+          <div class="tag-cloud" id="tag-cloud"></div>
+        </div>
+
+        <hr style="margin:12px 0;border:0;border-top:1px solid #eef2f7">
+
+        <div>
+          <div class="section-title">Add a resource</div>
+          <form id="addForm" class="add-form" onsubmit="return false;">
+            <input id="rTitle" placeholder="Title (required)" required>
+            <input id="rAuthor" placeholder="Author / uploader">
+            <input id="rURL" placeholder="URL (optional) — paste link or leave to upload file">
+            <input id="rFile" type="file">
+            <select id="rCategory">
+              <option value="Notes">Notes</option>
+              <option value="Slides">Slides</option>
+              <option value="Code">Code</option>
+              <option value="Videos">Videos</option>
+              <option value="Other">Other</option>
+            </select>
+            <input id="rTags" placeholder="Tags (comma-separated)">
+            <textarea id="rDesc" rows="3" placeholder="Short description"></textarea>
+            <div style="display:flex;gap:8px">
+              <button id="addBtn" class="primary">Add Resource</button>
+              <button id="clearAll" type="button" class="link-btn">Clear all (local)</button>
+            </div>
+          </form>
+        </div>
+      </aside>
+
+      <section>
+        <div class="tools">
+          <div id="resultsSummary" class="subtitle">0 resources</div>
+          <div style="margin-left:auto; display:flex;gap:8px; align-items:center">
+            <label class="subtitle">Filter by tag:</label>
+            <input id="tagFilter" class="tag-filter" placeholder="type and press Enter">
+          </div>
+        </div>
+
+        <div id="grid" class="grid"></div>
+      </section>
+    </div>
+
+    <footer>Made for class — client-side demo. To enable real uploads and persistent sharing, connect to a backend (Firebase / Node) or your LMS.</footer>
+  </main>
+
+  <script>
+    // Simple client-side resource manager with localStorage
+    const STORAGE_KEY = 'class_resources_v1'
+    let resources = []
+    const sample = [
+      {id: genId(), title:'Discrete Math Notes — Unit 1', author:'Priya', category:'Notes', tags:['math','discrete'], desc:'Cleaned notes for week 1', url:'#', created:Date.now()-86400000},
+      {id: genId(), title:'Java DP Solutions.zip', author:'Karan', category:'Code', tags:['java','dp','assignments'], desc:'Code for practice problems', url:'#', created:Date.now()-3600000}
+    ]
+
+    // Init
+    load()
+    renderCategories()
+    renderGrid()
+    buildTagCloud()
+    updateSummary()
+
+    // Elements
+    const searchInput = document.getElementById('search')
+    const sortSelect = document.getElementById('sort')
+    const grid = document.getElementById('grid')
+    const addForm = document.getElementById('addForm')
+    const addBtn = document.getElementById('addBtn')
+    const exportBtn = document.getElementById('export')
+    const tagCloud = document.getElementById('tag-cloud')
+    const categoriesEl = document.getElementById('categories')
+    const tagFilterInput = document.getElementById('tagFilter')
+    const resultsSummary = document.getElementById('resultsSummary')
+    const clearAllBtn = document.getElementById('clearAll')
+
+    // Events
+    searchInput.addEventListener('input', renderGrid)
+    sortSelect.addEventListener('change', renderGrid)
+    addBtn.addEventListener('click', addResource)
+    exportBtn.addEventListener('click', exportJSON)
+    tagFilterInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ applyTagFilter(e.target.value.trim()); e.target.value=''; } })
+    clearAllBtn.addEventListener('click', ()=>{ if(confirm('Remove all resources from local storage?')){ resources=[]; save(); renderGrid(); buildTagCloud(); updateSummary(); } })
+
+    function genId(){ return 'r_'+Math.random().toString(36).slice(2,9) }
+
+    function load(){
+      const raw = localStorage.getItem(STORAGE_KEY)
+      if(raw){ try{ resources = JSON.parse(raw) } catch(e){ resources = sample; save(); } }
+      else { resources = sample; save(); }
+    }
+    function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(resources)) }
+
+    function addResource(){
+      const title = document.getElementById('rTitle').value.trim();
+      if(!title){ alert('Title required'); return }
+      const author = document.getElementById('rAuthor').value.trim();
+      const url = document.getElementById('rURL').value.trim();
+      const fileEl = document.getElementById('rFile')
+      const category = document.getElementById('rCategory').value
+      const tags = document.getElementById('rTags').value.split(',').map(t=>t.trim()).filter(Boolean)
+      const desc = document.getElementById('rDesc').value.trim()
+
+      const id = genId()
+      const created = Date.now()
+
+      if(fileEl.files && fileEl.files[0]){
+        const f = fileEl.files[0]
+        const blobUrl = URL.createObjectURL(f)
+        resources.unshift({id, title, author, category, tags, desc, url:blobUrl, filename:f.name, created})
+      } else if(url){
+        resources.unshift({id, title, author, category, tags, desc, url, created})
+      } else {
+        // no file, no url
+        resources.unshift({id, title, author, category, tags, desc, url:'#', created})
+      }
+
+      save(); renderGrid(); buildTagCloud(); updateSummary(); addForm.reset();
+    }
+
+    function renderGrid(){
+      const q = searchInput.value.trim().toLowerCase()
+      const sortBy = sortSelect.value
+      const activeCategory = document.querySelector('.category-list button.active')?.dataset.cat || null
+      const tagFilter = tagFilterInput.value.trim().toLowerCase()
+
+      let filtered = resources.filter(r=>{
+        if(activeCategory && activeCategory !== 'All' && r.category !== activeCategory) return false
+        if(tagFilter && !(r.tags||[]).join(' ').toLowerCase().includes(tagFilter)) return false
+        if(!q) return true
+        const full = (r.title + ' ' + (r.author||'') + ' ' + (r.tags||[]).join(' ') + ' ' + (r.desc||'')).toLowerCase()
+        return full.includes(q)
+      })
+
+      if(sortBy==='newest') filtered.sort((a,b)=>b.created - a.created)
+      else if(sortBy==='oldest') filtered.sort((a,b)=>a.created - b.created)
+      else if(sortBy==='title') filtered.sort((a,b)=>a.title.localeCompare(b.title))
+
+      grid.innerHTML = ''
+      if(!filtered.length){ grid.innerHTML = '<div style="grid-column:1/-1;padding:24px;background:linear-gradient(90deg,#fff,#fbfdff);border-radius:10px;text-align:center;color:var(--muted)">No resources match your search.</div>'; updateSummary(); return }
+
+      filtered.forEach(r=>{
+        const card = document.createElement('article')
+        card.className='card'
+        const created = new Date(r.created).toLocaleString()
+        card.innerHTML = `
+          <div class="meta">
+            <div style="font-weight:600">${escapeHtml(r.title)}</div>
+            <div class="badges"><span class="badge">${escapeHtml(r.category)}</span></div>
+          </div>
+          <div class="desc">${escapeHtml(r.desc || '')}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div style="font-size:13px;color:var(--muted)">${escapeHtml(r.author||'—')} • ${created}</div>
+            <div class="badges">${(r.tags||[]).map(t=>`<span class="badge">${escapeHtml(t)}</span>`).join('')}</div>
+          </div>
+          <div class="actions" style="margin-top:8px">
+            <button class="link-btn" onclick="openResource('${r.id}')">Open / Download</button>
+            <button class="link-btn" onclick="copyLink('${r.id}')">Copy link</button>
+            <button class="link-btn" onclick="removeRes('${r.id}')">Remove</button>
+          </div>
+        `
+        grid.appendChild(card)
+      })
+
+      updateSummary(filtered.length)
+    }
+
+    function openResource(id){
+      const r = resources.find(x=>x.id===id)
+      if(!r) return alert('Not found')
+      if(r.url && r.url !== '#') window.open(r.url, '_blank')
+      else alert('Resource has no link')
+    }
+    function copyLink(id){
+      const r = resources.find(x=>x.id===id)
+      if(!r) return
+      const txt = r.url || location.href
+      navigator.clipboard?.writeText(txt).then(()=>alert('Link copied'))
+    }
+    function removeRes(id){
+      if(!confirm('Remove this resource?')) return
+      resources = resources.filter(r=>r.id!==id)
+      save(); renderGrid(); buildTagCloud(); updateSummary();
+    }
+
+    // Tag cloud & Categories
+    function buildTagCloud(){
+      const counts = {}
+      const cats = new Set(['All'])
+      resources.forEach(r=>{ cats.add(r.category); (r.tags||[]).forEach(t=>{ counts[t]=(counts[t]||0)+1 }) })
+
+      // categories
+      categoriesEl.innerHTML = ''
+      Array.from(cats).forEach(cat=>{
+        const btn = document.createElement('button')
+        btn.textContent = cat
+        btn.dataset.cat = cat
+        btn.onclick = ()=>{ document.querySelectorAll('.category-list button').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); renderGrid(); }
+        if(cat==='All') btn.classList.add('active')
+        categoriesEl.appendChild(btn)
+      })
+
+      // tags
+      tagCloud.innerHTML = ''
+      Object.entries(counts).sort((a,b)=>b[1]-a[1]).forEach(([t,c])=>{
+        const el = document.createElement('button')
+        el.className='tag'
+        el.textContent = `${t} (${c})`
+        el.onclick = ()=>{ searchInput.value = t; renderGrid() }
+        tagCloud.appendChild(el)
+      })
+    }
+
+    function applyTagFilter(tag){ if(!tag) return; tagFilterInput.value = tag; renderGrid(); }
+
+    function renderCategories(){ buildTagCloud() }
+
+    function exportJSON(){
+      const data = JSON.stringify(resources, null, 2)
+      const blob = new Blob([data], {type:'application/json'})
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = 'resources.json'
+      a.click()
+    }
+
+    function updateSummary(n=null){
+      if(n===null) n = resources.length
+      resultsSummary.textContent = `${n} resource${n===1? '': 's'}`
+    }
+
+    // Small helpers
+    function escapeHtml(str){ if(!str) return ''; return str.toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+
+    // Expose to window for inline onclick handlers
+    window.openResource = openResource
+    window.copyLink = copyLink
+    window.removeRes = removeRes
+
+    // Save resources when page unloads (keeps object URLs for the session)
+    window.addEventListener('beforeunload', ()=>{ save() })
+  </script>
+</body>
+</html>
